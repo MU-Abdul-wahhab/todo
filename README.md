@@ -1,29 +1,49 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
-
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
-
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+# Todo App Server
 
 ## Description
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+This is a NestJS REST API for a todo application. It supports user registration, email verification, login with JWT access and refresh tokens, Redis-backed refresh token storage, and authenticated CRUD operations for each user's todos. The API uses MongoDB through Mongoose, validates request data with class-validator, and wraps successful responses with a common response message interceptor.
+
+The project uses a local MongoDB database connection at `mongodb://localhost:27017/`. Mail credentials are also required for sending verification/welcome emails:
+
+```env
+MAIL_HOST=
+MAIL_PORT=
+MAIL_SMTP_USERNAME=
+MAIL_SMTP_PASSWORD=
+MAIL_DEFAULT_EMAIL=
+```
+
+## API Endpoints
+
+Base URL prefix: `/api/v1`
+
+Protected endpoints require an `Authorization: Bearer <accessToken>` header. Public endpoints are marked below.
+
+### App
+
+| Method | Endpoint | Auth | Description | HttpExceptions |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1` | Required | Returns the basic `Hello World!` health/default response. | `UnauthorizedException`: missing, invalid, or expired access token. |
+
+### Auth
+
+| Method | Endpoint | Auth | Description | HttpExceptions |
+| --- | --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/sign-up` | Public | Creates a new user, hashes the password, creates an email verification token, and queues the welcome/verification email. | `BadRequestException`: request body validation fails, such as invalid email, invalid mobile number, invalid gender, missing required fields, or length rules failing. `ConflictException`: a user already exists with the same email or mobile number. |
+| `POST` | `/api/v1/auth/login` | Public | Logs in a verified user and returns an access token, refresh token, and user details without sensitive fields. | `BadRequestException`: request body validation fails, the email/password is missing or invalid, the user does not exist, the user has no password, or the password is incorrect. `UnauthorizedException`: the email exists but has not been verified yet. |
+| `POST` | `/api/v1/auth/refresh-token` | Required | Validates the stored refresh token from Redis and returns a new access token and refresh token. | `BadRequestException`: request body validation fails, such as missing refresh token or a value that is not a JWT; also thrown when the authenticated user id no longer exists. `UnauthorizedException`: missing, invalid, or expired access token; also thrown when the refresh token is missing from Redis or does not match the submitted refresh token. |
+| `GET` | `/api/v1/auth/verify-email?token=<token>` | Public | Verifies a user's email address using the email verification token. | `BadRequestException`: query validation fails, the token is invalid, the token time is missing, or the token has expired. `ConflictException`: the email address has already been verified. |
+
+### Todos
+
+| Method | Endpoint | Auth | Description | HttpExceptions |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/todos` | Required | Returns all todos that belong to the authenticated user. | `UnauthorizedException`: missing, invalid, or expired access token. |
+| `POST` | `/api/v1/todos` | Required | Creates a todo for the authenticated user. | `BadRequestException`: request body validation fails, such as missing title, title length outside 5-20 characters, description length outside 10-100 characters, or extra fields; also thrown when the same user already has a todo with the same title. `UnauthorizedException`: missing, invalid, or expired access token; also thrown when the authenticated user id no longer exists. |
+| `PATCH` | `/api/v1/todos/:id/done` | Required | Toggles the `done` status of a todo owned by the authenticated user. | `BadRequestException`: `id` route parameter is not a valid MongoDB ObjectId. `UnauthorizedException`: missing, invalid, or expired access token. `NotFoundException`: no todo exists for that id and authenticated user. |
+| `PUT` | `/api/v1/todos/:id` | Required | Updates the title and/or description of a todo owned by the authenticated user. | `BadRequestException`: `id` route parameter is not a valid MongoDB ObjectId; request body validation fails; neither title nor description is provided; the new title is the same as the old title; or the new description is the same as the old description. `UnauthorizedException`: missing, invalid, or expired access token. `NotFoundException`: no todo exists for that id and authenticated user. |
+| `DELETE` | `/api/v1/todos/:id` | Required | Deletes a todo owned by the authenticated user. | `BadRequestException`: `id` route parameter is not a valid MongoDB ObjectId. `UnauthorizedException`: missing, invalid, or expired access token. `NotFoundException`: no todo exists for that id and authenticated user. |
 
 ## Project setup
 
@@ -56,43 +76,3 @@ $ pnpm run test:e2e
 # test coverage
 $ pnpm run test:cov
 ```
-
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
